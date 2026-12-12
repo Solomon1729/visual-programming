@@ -1,0 +1,23 @@
+{
+  "js": [
+    "js/2466-vp-lab.js",
+    "js/2467v-vp-manual.js",
+    "js/2474-mode-parts.js",
+    "js/2475-feature-core.js",
+    "js/2476-feature-extract.js",
+    "js/2477-feature-pack.js",
+    "js/2478-feature-port.js",
+    "js/2479-feature-store.js",
+    "js/2480-feature-ui.js",
+    "js/2481-vp-settings.js"
+  ],
+  "css": [
+    "vp.css"
+  ],
+  "base": "base/index.base.html",
+  "out": {
+    "js": "dist/vp.js",
+    "css": "dist/vp.css",
+    "html": "dist/index.html"
+  }
+}
