@@ -15,7 +15,9 @@
   H8 安全：名前に入れたタグが解釈されない
   H9 画面：スマホ幅ではみ出さない・指で押せる高さ
 """
-import sys, json
+import sys, os, json
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import paintfx; paintfx.need_paint()
 from playwright.sync_api import sync_playwright
 
 F = sys.argv[1]
@@ -39,11 +41,16 @@ def new(b, touch=False, init=None, w=412, h=860):
     return ctx, pg, errs
 
 
-def load(pg, q='?start=sample'):
-    if 'ui=' not in q:
-        q += ('&' if '?' in q else '?') + 'ui=win'
-    pg.goto(URL + q)
-    pg.wait_for_timeout(500)
+def load(pg, paint=False):
+    """VPの画面を開く。paint=True なら、お絵かき本体も読み込む（作品・Undo・オブジェクトが変わらないことを確かめる検査用。本体の名前は pe で枠の中から読む）"""
+    pg.goto(URL)
+    pg.wait_for_timeout(700)
+    if paint:
+        paintfx.attach(pg)
+
+
+def pe(pg, js):
+    return paintfx.pe(pg, js)
 
 
 def ev(pg, js):
@@ -51,7 +58,7 @@ def ev(pg, js):
 
 
 SER = "()=>{const s=ser();return typeof s==='string'?s:JSON.stringify(s)}"
-BASE_IDS = ['edit', 'cons1', 'cons2', 'cons3']
+BASE_IDS = ['edit', 'cons2', 'paintsrc', 'paintload']   # VPのアプリの、組み込みのモード（お絵かき・コンソール2・本体のコード・本体の読み込み）
 
 PAGE_A = '''<!doctype html><html><head><meta charset="utf-8"><title>電卓の試作</title></head><body>
 <div id="out">未実行</div><script>
@@ -96,25 +103,25 @@ with sync_playwright() as p:
     # ---------------- H1 既存が変わらない ----------------
     print('--- H1 既存が変わらない')
     ctx, pg, errs = new(b)
-    load(pg)
-    chk('取り込みが無い時、モードの項目は今までの4つのまま', ids(pg) == BASE_IDS, ids(pg))
+    load(pg, paint=True)
+    chk('取り込みが無い時、モードの項目は組み込みの4つのまま', ids(pg) == BASE_IDS, ids(pg))
     open_list(pg)
     r = ev(pg, "()=>({n:document.querySelectorAll('#mdl .mdi').length,add:!!document.querySelector('#mdl .mdadd #mdpfile'),act:document.querySelectorAll('#mdl .mdact').length,vp:!!document.querySelector('#mdpvp')})")
-    chk('一覧に、今までの4項目と「HTMLを足す」だけが出る（操作の列は無い）', r['n'] == 4 and r['add'] and r['act'] == 0, r)
-    chk('コンソール2を開く前は、「ビジュアルプログラミングのいまのソースを足す」は出ない', not r['vp'])
+    chk('一覧に、組み込みの4項目と「HTMLを足す」だけが出る（操作の列は無い）', r['n'] == 4 and r['add'] and r['act'] == 0, r)
+    chk('VPがアプリそのものなので、「ビジュアルプログラミングのいまのソースを足す」は、いつも出る', r['vp'])
     chk('取り込みが無い時、端末に何も書かない', ev(pg, "()=>localStorage.getItem('am_modeparts')") is None)
-    s0 = ev(pg, SER)
-    n_us = ev(pg, "()=>US.length"); n_ac = ev(pg, "()=>AC.length")
-    chk('コンソール1〜3・編集へ移る動きは今までどおり', (ev(pg, "()=>{modeSet('cons1');return CONSOLE.cur}") == 'memo') and (ev(pg, "()=>{modeSet('cons2');return CONSOLE.cur}") == 'vp') and (ev(pg, "()=>{modeSet('cons3');return CONSOLE.cur}") == 'cmp') and (ev(pg, "()=>{modeSet('edit');return CONSOLE.isOpen()}") is False))
-    chk('コンソールの見出しは、今までどおり「コンソール番号（名前）」', ev(pg, "()=>{modeSet('cons1');const t=$('cstl').textContent;modeSet('edit');return t}") == '📝 コンソール1（メモ帳）')
-    chk('作品・Undo・オブジェクトは変わらない', ev(pg, SER) == s0 and ev(pg, "()=>US.length") == n_us and ev(pg, "()=>AC.length") == n_ac)
+    s0 = pe(pg, SER)
+    n_us = pe(pg, "()=>US.length"); n_ac = pe(pg, "()=>AC.length")
+    chk('コンソール2・お絵かきへ移る動きは今までどおり', (ev(pg, "()=>{modeSet('cons2');return CONSOLE.cur}") == 'vp') and (ev(pg, "()=>{modeSet('edit');return CONSOLE.isOpen()}") is False))
+    chk('コンソールの見出しは、今までどおり「コンソール番号（名前）」', ev(pg, "()=>{modeSet('cons2');const t=$('cstl').textContent;modeSet('edit');return t}").endswith('コンソール2（ビジュアルプログラミング）'))
+    chk('作品・Undo・オブジェクトは変わらない', pe(pg, SER) == s0 and pe(pg, "()=>US.length") == n_us and pe(pg, "()=>AC.length") == n_ac)
     ctx.close()
 
     # ---------------- H2 足す ----------------
     print('--- H2 足す')
     ctx, pg, errs = new(b)
-    load(pg)
-    s0 = ev(pg, SER)
+    load(pg, paint=True)
+    s0 = pe(pg, SER)
     add(pg, [f('a.html', PAGE_A), f('my tool.html', PAGE_B)])
     m = ids(pg)
     chk('2つ同時に足せる（項目が6つ）', len(m) == 6 and m[:4] == BASE_IDS and all(x.startswith('part:') for x in m[4:]), m)
@@ -124,7 +131,7 @@ with sync_playwright() as p:
     chk('端末に、版1・2つ・元のHTMLそのまま・文字コードを直した形で覚える', st and st['v'] == 1 and len(st['parts']) == 2 and st['parts'][0]['html'] == PAGE_A and st['parts'][1]['html'] == PAGE_B, st and {k: (v if k != 'parts' else len(v)) for k, v in st.items()})
     chk('一覧に、項目ごとの操作（出力・VPで開く・名前を変える・保存内容を消す・外す）が出る', ev(pg, "()=>[...document.querySelectorAll('#mdl .mdact')].map(d=>d.querySelectorAll('button').length)") == [5, 5])
     chk('足したことを知らせる文が出る', '2個のHTML' in ev(pg, "()=>document.getElementById('mdpmsg').textContent"), ev(pg, "()=>document.getElementById('mdpmsg').textContent"))
-    chk('作品・Undo・保存は変わらない', ev(pg, SER) == s0)
+    chk('作品・Undo・保存は変わらない', pe(pg, SER) == s0)
     add(pg, [{'name': 'note.txt', 'mimeType': 'text/plain', 'buffer': 'ただの文章です。タグはありません。'.encode('utf-8')}])
     chk('HTMLでないファイルは足さない（理由を知らせる・項目は増えない）', len(ids(pg)) == 6 and 'HTMLではない' in ev(pg, "()=>document.getElementById('mdpmsg').textContent"))
     add(pg, [f('ext.html', PAGE_EXT)])
@@ -144,9 +151,9 @@ with sync_playwright() as p:
     # ---------------- H3 開く ----------------
     print('--- H3 開く')
     ctx, pg, errs = new(b)
-    load(pg)
+    load(pg, paint=True)
     add(pg, [f('a.html', PAGE_A)])
-    s0 = ev(pg, SER); n_us = ev(pg, "()=>US.length")
+    s0 = pe(pg, SER); n_us = pe(pg, "()=>US.length")
     pg.click('#mdl .mdi[data-mode^="part:"]')
     pg.wait_for_timeout(600)
     r = ev(pg, "()=>({open:CONSOLE.isOpen(),t:$('cstl').textContent,sb:document.querySelector('.partframe')&&document.querySelector('.partframe').getAttribute('sandbox'),doc:(document.querySelector('.partframe')||{}).srcdoc||''})")
@@ -160,18 +167,18 @@ with sync_playwright() as p:
     chk('枠の中のlocalStorageは使える（その場だけ）・本体の保存は読めない・本体の中身にも触れない', res == 'ls:v,blocked,pls:null', res)
     blocked = fr.evaluate("()=>new Promise(r=>{document.addEventListener('securitypolicyviolation',()=>r('blocked'));try{fetch('https://example.invalid/x').catch(()=>{})}catch(e){r('threw')}setTimeout(()=>r('no-event'),1500)})")
     chk('外への通信はCSPで止まる', blocked in ('blocked', 'threw'), blocked)
-    chk('作品・Undoは変わらない', ev(pg, SER) == s0 and ev(pg, "()=>US.length") == n_us)
+    chk('作品・Undoは変わらない', pe(pg, SER) == s0 and pe(pg, "()=>US.length") == n_us)
     chk('本体の保存に、枠の中の書き込みが混ざらない', ev(pg, "()=>localStorage.getItem('k')") is None)
     ev(pg, "()=>modeOpen()"); pg.wait_for_timeout(100)
     chk('一覧で、いまのモードに「（いま）」が付く', ev(pg, "()=>document.querySelector('#mdl .mdi[aria-current=true]').dataset.mode").startswith('part:'))
-    ev(pg, "()=>modeSet('cons1')"); pg.wait_for_timeout(200)
+    ev(pg, "()=>modeSet('edit')"); pg.wait_for_timeout(200)
     sd = ev(pg, "()=>document.querySelector('.partframe').srcdoc")
     chk('別のモードへ移ると、枠は空になって止まる', 'Content-Security-Policy' not in sd and '動いた' not in sd, sd[:60])
     ev(pg, "()=>modeSet('"+ev(pg, "()=>MODES.find(m=>m.part).id")+"')"); pg.wait_for_timeout(500)
     fr = pg.query_selector('.partframe').content_frame()
     chk('開き直すと、最初から動く', fr.evaluate("()=>document.getElementById('out').textContent") == '動いた:3')
     ev(pg, "()=>modeSet('edit')")
-    chk('編集へ戻るとコンソールは閉じる・作品は変わらない', ev(pg, "()=>CONSOLE.isOpen()") is False and ev(pg, SER) == s0)
+    chk('編集へ戻るとコンソールは閉じる・作品は変わらない', ev(pg, "()=>CONSOLE.isOpen()") is False and pe(pg, SER) == s0)
     chk('ページのエラーは出ない', not errs, errs)
     ctx.close()
 
@@ -301,7 +308,7 @@ with sync_playwright() as p:
     st = store(pg)
     chk('枠の中の書き込みを、端末に覚える（c=1・</script>を含む値もそのまま）', st['parts'][0].get('ls') == {'c': '1', 'w': '</script><b>x</b>'}, st['parts'][0].get('ls'))
     chk('覚えるのは、取り込んだ項目ごと（ほかの項目には入らない）', 'ls' not in st['parts'][1] and 'ls' not in st['parts'][2])
-    ev(pg, "()=>modeSet('cons1')"); pg.wait_for_timeout(300)
+    ev(pg, "()=>modeSet('edit')"); pg.wait_for_timeout(300)
     fr = opn(0)
     chk('開き直すと、前の記録が残っている（init=1）', fr.evaluate("()=>window.__init") == '1' and fr.evaluate("()=>document.getElementById('o').textContent") == 'init=1', fr.evaluate("()=>window.__init"))
     pg.wait_for_timeout(600); pg.reload(); pg.wait_for_timeout(600)

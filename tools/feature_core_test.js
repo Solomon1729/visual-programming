@@ -208,9 +208,12 @@ for(const[name,tg]of[['断片だけ','<div id="x">a</div><script>let hist=1</scr
   has('文書：通信を止める（CSP）',d,"default-src 'none'");has('文書：誤りを親へ知らせる',d,'postMessage');lack('文書：</script>で枠が壊れない',d,'"</script><b>"');has('文書：前に差し込むもの',d,'<!--pre-->');
   lack('文書：外のsrcを読まない',d,'src="http');
 }
+/* 本物の大きなアプリ＝お絵かき本体（animate-painting の index.html）。環境変数 AM_PAINT、無ければ隣の ../animate-painting/index.html。無ければ、本物のアプリを使う検査は飛ばす（SKIPと出す） */
+const PAINT_HTML=(()=>{const p=process.env.AM_PAINT||path.join(__dirname,'..','..','animate-painting','index.html');return fs.existsSync(p)?p:null})();
+if(!PAINT_HTML)console.log('SKIP 本物の大きなアプリ（お絵かき本体の index.html）が見つかりません。AM_PAINT=/絶対パス を指定してください。11・13番の検査は飛ばします');
 /* ---- 11. 本物の大きなアプリ（index.html）を読んでも落ちない・時間が掛かりすぎない ---- */
-{
-  const big=fs.readFileSync(path.join(__dirname,'..','dist','index.html'),'utf8');
+if(PAINT_HTML){
+  const big=fs.readFileSync(PAINT_HTML,'utf8');
   const t0=Date.now();const a=A.ftApp(big);const ms=Date.now()-t0;
   t('大きなアプリ：読める（要素・処理・規則）',a.H.byId.size>100&&a.units.length>500&&a.rules.length>100);t('大きなアプリ：読む時間（'+ms+'ms）が10秒以内',ms<10000);
   const t1=Date.now();let thrown=false,r=null;try{r=A.ftExtract(big,{ids:['lypop']},{app:a})}catch(e){thrown=true;console.log(e.stack)}
@@ -245,8 +248,8 @@ for(const[name,tg]of[['断片だけ','<div id="x">a</div><script>let hist=1</scr
   R('分割のconst','const {p1,q1:[r1,s1=dflt]}=src2',['src2','dflt'],['p1','q1','r1','s1']);
 }
 /* ---- 13. 本物のアプリで、機能ごとの大きさ（取り違えがあると、どれを選んでも本体の約9割になる） ---- */
-{
-  const big=fs.readFileSync(path.join(__dirname,'..','dist','index.html'),'utf8'),a=A.ftApp(big);
+if(PAINT_HTML){
+  const big=fs.readFileSync(PAINT_HTML,'utf8'),a=A.ftApp(big);
   for(const [f,lim] of [['PHE',.12],['LIQ',.08],['makeClip',.08],['penAt',.06],['pushUndo',.06],['adjColorGen',.02],['WINX',.02]]){
     const r=A.ftExtract(big,{fns:[f]},{app:a});t('本物のアプリ：'+f+'は本体の'+Math.round(lim*100)+'%未満（'+Math.round(100*r.stats.jsLen/r.stats.totalJs)+'%）',r.stats.jsLen/r.stats.totalJs<lim)}
   const r2=A.ftExtract(big,{fns:['restore']},{app:a});t('本物のアプリ：本当に本体とつながっている処理は、警告が出る',r2.report.level!=='ok');

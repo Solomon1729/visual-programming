@@ -4,8 +4,8 @@
           python3 tools/check_all.py --list          検査の一覧だけ
           python3 tools/check_all.py --only vp       名前に含まれる検査だけ（カンマ区切り）
           python3 tools/check_all.py --jobs 3        並列数（既定3）
-          python3 tools/check_all.py --html PATH     検査するHTML（既定：dist/index.html。本体＋VPを結合したもの）
-先に `node tools/build.js` で dist を作ること（base/index.base.html は、本体で `node tools/build.js --base` して出る dist/index.base.html を置く）。
+          python3 tools/check_all.py --html PATH     検査するHTML（既定：dist/index.html。単独のVPのアプリ）
+先に `node tools/build.js` で dist を作ること。お絵かき本体の index.html は、環境変数 AM_PAINT か、隣の ../animate-painting/index.html を使う（無ければ、その検査は SKIP）。
 終わり：全部OKなら最後の行が `ALL_OK n/n`、NGがあれば `FAILED n/m: 名前…`（終了コード1）。失敗した検査の末尾20行を出す（全文は --verbose）。
 ヘッドレスのみ。実機（スマホの指）の確認は別。新しい検査を足したら、下の PY／NODE の表に1つ足す。"""
 import sys, os, re, subprocess, tempfile, shutil, time, concurrent.futures as cf
@@ -18,7 +18,7 @@ def opt(n, d=None):
     return d
 HTML = os.path.abspath(opt('--html', 'dist/index.html')); JOBS = int(opt('--jobs', 3)); ONLY = [s for s in (opt('--only', '') or '').split(',') if s]
 VERBOSE = '--verbose' in argv
-PY = ['vp', 'vp_modes', 'vp_setapi', 'vp_manual', 'mode_parts', 'features']                                    # ブラウザの検査（引数＝結合HTML）
+PY = ['vp', 'vp_modes', 'vp_setapi', 'vp_manual', 'vp_paint', 'mode_parts', 'features']                                    # ブラウザの検査（引数＝結合HTML）
 NODE = [('feature_core_test.js', []), ('feature_scope_check.js', ['{html}'])]   # 画面なしの検査
 tmp = tempfile.mkdtemp(prefix='checkvp_'); frozen = os.path.join(tmp, 'index.html'); shutil.copy(HTML, frozen)
 T = [(n, ['python3', 'tools/check_%s.py' % n, frozen]) for n in PY if os.path.exists('tools/check_%s.py' % n)]

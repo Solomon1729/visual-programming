@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-"""VPを足した時のモード欄の検査：コンソール2（ビジュアルプログラミング）が、実行時にモード表へ足される（本体のモード表には固定の行が無い）。
-使い方：python3 tools/check_vp_modes.py $PWD/dist/index.html   （本体＋VPを結合したもの）
+"""VPのモード欄の検査：VPのアプリ（外側）のモード表と、本体の画面（枠の中）のモード一覧に足した項目（setHost）。
+使い方：python3 tools/check_vp_modes.py $PWD/dist/index.html   （本体は ../animate-painting/index.html か、環境変数 AM_PAINT）
 群：
-  M1 並び：編集・コンソール1・コンソール2・コンソール3（いままでどおり。コンソール2はコンソール3の前）／名前／全部押せる
-  M2 入れ替え：コンソール1→2は閉じずに入れ替わり、メモ帳は隠れ、再生は止めたまま／2→1でメモ帳の文字が残る
-  M3 モード選択の画面から「コンソール2」へ移れる
-  M4 二重に足さない（VPの断片を2回読んでも項目は1つ）／pageerror なし"""
-import sys
+  M1 外側のモード表：お絵かき・コンソール2・本体のコードをVPで開く・本体を読み込む。名前／全部押せる
+  M2 本体を読み込むと、本体のモード一覧にVPの項目が足される（コンソール2は、コンソール3の前）
+  M3 本体の画面→コンソール2：本体のモード選択から移れる／再生は止まる／お絵かきへ戻ると再生が戻る
+  M4 二重に足さない／pageerror なし"""
+import sys, os
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import paintfx; paintfx.need_paint()
 from playwright.sync_api import sync_playwright
 F = sys.argv[1]; ok = ng = 0
 def chk(n, c, x=''):
@@ -16,36 +18,52 @@ def chk(n, c, x=''):
 with sync_playwright() as p:
     b = p.chromium.launch(); pg = b.new_page(viewport={'width': 900, 'height': 800}); errs = []
     pg.on('pageerror', lambda e: errs.append(str(e)[:160]))
-    pg.goto('file://' + F + '?start=sample&ui=win'); pg.wait_for_timeout(800)
+    pg.goto('file://' + F); pg.wait_for_timeout(900)
     ev = lambda js, a=None: pg.evaluate(js, a) if a is not None else pg.evaluate(js)
-    # ---- M1
+    # ---- M1 外側（VPのアプリ）
     ids = ev("()=>MODES.map(m=>m.id)")
-    chk('M1 モード表の並び：編集・コンソール1・コンソール2・コンソール3', ids == ['edit', 'cons1', 'cons2', 'cons3'], ids)
+    chk('M1 外側のモード表の並び：お絵かき・コンソール2・本体のコード・本体の読み込み', ids == ['edit', 'cons2', 'paintsrc', 'paintload'], ids)
     e = ev("()=>MODES.find(m=>m.id==='cons2')")
     chk('M1 コンソール2は con 印つきで、名前・説明がある', e and e['con'] is True and 'コンソール2（ビジュアルプログラミング）' == e['name'] and e['note'], e)
     ev("()=>modeOpen()"); pg.wait_for_timeout(250)
     li = ev("()=>[...document.querySelectorAll('#mdl .mdi')].map(b=>[b.dataset.mode,b.disabled])")
-    chk('M1 モード選択の画面に4つ並び、全部押せる', [x[0] for x in li] == ['edit', 'cons1', 'cons2', 'cons3'] and all(x[1] is False for x in li), li)
+    chk('M1 モード選択の画面に並び、全部押せる', [x[0] for x in li] == ['edit', 'cons2', 'paintsrc', 'paintload'] and all(x[1] is False for x in li), li)
     nm = ev("()=>[...document.querySelectorAll('#mdl .mdi b')].map(b=>b.textContent)")
-    chk('M1 名前は「コンソール1（メモ帳）」「コンソール2（ビジュアルプログラミング）」', 'コンソール1（メモ帳）' in nm[1] and 'コンソール2（ビジュアルプログラミング）' in nm[2], nm)
+    chk('M1 名前に「コンソール2（ビジュアルプログラミング）」「本体のコードをVPで開く」「本体を読み込む」がある', 'コンソール2（ビジュアルプログラミング）' in nm[1] and '本体のコード' in nm[2] and '本体を読み込む' in nm[3], nm)
     pg.keyboard.press('Escape'); pg.wait_for_timeout(150)
-    # ---- M2
-    ev("()=>modeSet('cons1')"); pg.wait_for_timeout(250)
-    pg.fill('#mmTa', 'テスト\n本体に触れない'); pg.click('#mmNew'); pg.fill('#mmTa', '2つ目'); pg.wait_for_timeout(600)
+    chk('M1 本体を読み込む前は、お絵かきの画面は無く、始め方が出ている', ev("()=>!PAINT.link&&!document.body.classList.contains('paintOn')"))
+    # ---- 本体を読み込む
+    paintfx.attach(pg)
+    # ---- M2 本体の側
+    inner = paintfx.pe(pg, "()=>MODES.map(m=>m.id)")
+    chk('M2 本体のモード一覧：編集・コンソール1・コンソール2・コンソール3・VPの項目（コンソール2は3の前）', inner == ['edit', 'cons1', 'cons2', 'cons3', 'paintsrc', 'paintload'], inner)
+    h = paintfx.pe(pg, "()=>MODES.filter(m=>m.host).map(m=>m.id)")
+    chk('M2 VPが足した項目には host 印がある', h == ['cons2', 'paintsrc', 'paintload'], h)
+    chk('M2 本体の画面になり（VPのコンソールは閉じる）、再生は動いている', ev("()=>!CONSOLE.isOpen()&&document.body.classList.contains('paintOn')") and paintfx.pe(pg, "()=>!paused"))
+    # ---- M3 本体の画面からコンソール2へ
+    paintfx.pe(pg, "()=>modeSet('cons1')"); pg.wait_for_timeout(250)
+    f = paintfx.pframe(pg)
+    f.fill('#mmTa', 'テスト\n本体に触れない'); pg.wait_for_timeout(500)
+    paintfx.pe(pg, "()=>modeOpen()"); pg.wait_for_timeout(250)
+    f.click('.mdi[data-mode=cons2]'); pg.wait_for_timeout(500)
+    sw = ev("()=>({open:CONSOLE.isOpen(),cur:CONSOLE.cur,mode:MODE.cur,t:$('cstl').textContent})")
+    chk('M3 本体のモード選択から「コンソール2」へ移れる（VPのコンソールが開く）', sw['open'] and sw['cur'] == 'vp' and sw['mode'] == 'cons2' and 'コンソール2（ビジュアルプログラミング）' in sw['t'], sw)
+    chk('M3 移ると、本体の再生は止まる', paintfx.pe(pg, "()=>paused"))
+    chk('M3 本体のメモ帳の窓は閉じている（コンソール2と重ならない）', paintfx.pe(pg, "()=>!CONSOLE.isOpen()"))
+    ev("()=>modeSet('edit')"); pg.wait_for_timeout(400)
+    chk('M3 お絵かきへ戻ると、VPのコンソールは閉じ、再生が戻る', ev("()=>!CONSOLE.isOpen()") and paintfx.pe(pg, "()=>!paused"))
+    paintfx.pe(pg, "()=>modeSet('cons1')"); pg.wait_for_timeout(250)
+    chk('M3 本体のメモ帳に、書いた文字が残っている', f.evaluate("()=>$('mmTa').value") == 'テスト\n本体に触れない')
+    paintfx.pe(pg, "()=>modeSet('edit')"); pg.wait_for_timeout(200)
+    # VPのモード表からも、お絵かきとコンソール2を行き来できる
     ev("()=>modeSet('cons2')"); pg.wait_for_timeout(300)
-    sw = ev("()=>({open:CONSOLE.isOpen(),paused,cur:CONSOLE.cur,mode:MODE.cur,t:$('cstl').textContent,vis:[...document.querySelectorAll('#csbody>div')].filter(e=>!e.hidden).map(e=>e.dataset.lab),memoHidden:CONSOLE.els.memo.hidden})")
-    chk('M2 コンソール1→2：閉じずに入れ替わり、見えるのはコンソール2だけ。メモ帳は隠れる・再生は止めたまま',
-        sw['open'] and sw['paused'] and sw['cur'] == 'vp' and sw['mode'] == 'cons2' and 'コンソール2（ビジュアルプログラミング）' in sw['t'] and sw['vis'] == ['vp'] and sw['memoHidden'], sw)
-    ev("()=>modeSet('cons1')"); pg.wait_for_timeout(250)
-    sw = ev("()=>({cur:CONSOLE.cur,mode:MODE.cur,vis:[...document.querySelectorAll('#csbody>div')].filter(e=>!e.hidden).map(e=>e.dataset.lab),txt:$('mmTa').value})")
-    chk('M2 コンソール2→1：メモ帳に戻り、書いた文字が残っている', sw['cur'] == 'memo' and sw['mode'] == 'cons1' and sw['vis'] == ['memo'] and sw['txt'] == '2つ目', sw)
-    # ---- M3
-    ev("()=>modeOpen()"); pg.wait_for_timeout(250)
-    pg.click('.mdi[data-mode=cons2]'); pg.wait_for_timeout(300)
-    chk('M3 モード選択から「コンソール2」へ移れる（閉じずに入れ替わる）', ev("()=>CONSOLE.isOpen()&&CONSOLE.cur==='vp'&&!modeIsOpen()"))
+    chk('M3 外側のモード選択でも「コンソール2」へ移れ、再生は止まる', ev("()=>CONSOLE.isOpen()&&CONSOLE.cur==='vp'") and paintfx.pe(pg, "()=>paused"))
+    ev("()=>modeSet('edit')"); pg.wait_for_timeout(300)
     # ---- M4
-    n = ev("()=>MODES.filter(m=>m.id==='cons2').length")
-    chk('M4 コンソール2の項目は1つだけ', n == 1, n)
+    n = ev("()=>MODES.filter(m=>m.id==='cons2').length"); n2 = paintfx.pe(pg, "()=>MODES.filter(m=>m.id==='cons2').length")
+    chk('M4 コンソール2の項目は、外側にも本体にも1つだけ', n == 1 and n2 == 1, (n, n2))
+    ev("()=>paintHost()"); ev("()=>paintHost()")
+    chk('M4 VPの項目を登録し直しても、増えない（入れ替わる）', paintfx.pe(pg, "()=>MODES.filter(m=>m.host).length") == 3)
     chk('M4 pageerror なし', not errs, errs[:2])
     b.close()
 print('OK', ok, ' NG', ng); sys.exit(1 if ng else 0)

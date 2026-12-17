@@ -1,8 +1,10 @@
 # VP側の検査の説明（別リポジトリ。本体の `tools/CHECKS.md` から移したもの）
 
-全部を回す：`python3 tools/check_all.py`（先に `node tools/build.js` で `dist/` を作る）。検査するHTMLは `dist/index.html`（本体の `index.base.html` にVPを差し込んだもの）。
+全部を回す：`python3 tools/check_all.py`（先に `node tools/build.js` で `dist/` を作る）。検査するHTMLは `dist/index.html`（単独で動くVPのアプリ）。本体を使う検査は、お絵かき本体の `index.html`（環境変数 `AM_PAINT`、無ければ `../animate-painting/index.html`）を、`tools/paintfx.py` で読み込んで行う。本体が見つからなければ `SKIP` と出て終わる。
 
-**VPの設定・モード欄・マニュアルの検査（2026-11-26。別リポジトリ化で足した）**：`check_vp_modes.py`（コンソール2が実行時にモード表へ足される・並び・入れ替え）／`check_vp_setapi.py`（枠の中のページの `appSettings`・VPの「⚙ 本体の設定」欄・VP自身の上限 `limit.vps/vpv/vpk`・旧い値の読み移し。以前は本体の `check_setapi.py` のS2・S3）／`check_vp_manual.py`（VP章の文言と画面の一致。以前は本体の `check_size_manual.py` の9章）。
+**お絵かき本体との受け渡しの検査（2026-12-15。台帳Z-319）**：`python3 tools/check_vp_paint.py <HTMLの絶対パス>`（20項目）。本体でないHTMLは断る・本体を選ぶと枠で開きつながる・選び直すと入れ替わる・画面を読み込み直しても覚えている・枠の中のページの`appPaint`（読む前は理由つきで断る／許可は動かしている間に1回／許可しないと何も変わらない／絵と作品のやり取り／壊れた入力を断る／書き換えられない）・「本体のコードをVPで開く」。`tools/check_vp.py`のP9は、ドロップ（本体の画面に落とした分・VPの側に落とした分）も確かめる。
+
+**VPの設定・モード欄・マニュアルの検査（2026-11-26。別リポジトリ化で足した。2026-12-15に、VPが本体を読み込む作りに合わせて直した）**：`check_vp_modes.py`（VPのモード表と、本体のモード一覧にVPの項目が足される・並び・入れ替え・再生の止まり戻り）／`check_vp_setapi.py`（枠の中のページの `appSettings`・VPの「⚙ 本体の設定」欄・VP自身の上限 `limit.vps/vpv/vpk`・旧い値の読み移し。以前は本体の `check_setapi.py` のS2・S3）／`check_vp_manual.py`（VP章の文言と画面の一致。以前は本体の `check_size_manual.py` の9章）。
 
 **機能コレクションの検査（2026-11-14。台帳Z-288。件数は2026-11-18時点：核226・画面115）**：`node tools/feature_core_test.js`（核226項目。字句・文の分け方・取り出し・安全・足す／外す・付け替えの細部・派生・取り込み・本物の`index.html`を読んでも落ちない）・`python3 tools/check_features.py <HTMLの絶対パス>`（C1〜C9・115項目、`OK 115  NG 0`が正常。C9＝本物のアプリでの取り出し。既存が変わらない・取り出し→保存→再読み込み・ngは保存・足すができない・足す前後で先が1文字も変わらない・外すと一致・派生で元が残る・JSON／貼り付け／ドロップ・壊れた保存・未知のキー・保存できない端末・隔離した枠・スマホ幅・高さの持ち手）。ヘッドレスのみ・**スマホの指では未確認**。`2475`〜`2480`・`2466-vp-lab.js`のmount・`dropRoute`に触れる変更では実行する。
 **モードの部品の検査（2026-11-13。台帳Z-283）**：`python3 tools/check_mode_parts.py <HTMLの絶対パス>`（H1〜H9・65項目、`OK 65  NG 0`が正常）。取り込みが無い時は今までと同じ（項目5つ・保存に何も書かない）・足す（複数・題名／ファイル名・Shift_JIS・HTMLでない・外を指す記述・3MB）・開く（枠が`allow-scripts`だけ・動く・外へ出られない・本体の保存と中身に触れない・移ると止まる・開き直すと動く）・出す（元のHTMLとバイトが一致）・ビジュアルプログラミングとの行き来・外す／再読み込みで残る・保存の保守（未知のキー・新しい版・壊れた保存・保存できない端末）・名前のタグが解釈されない・スマホ幅を確かめる。ヘッドレスのみ・**スマホの指では未確認**。`2474-mode-parts.js`・`244-modes.js`の`modeUi`・`245-console.js`の見出しに触れる変更では実行し、`check_modes.py`・`check_vp.py`も回す。

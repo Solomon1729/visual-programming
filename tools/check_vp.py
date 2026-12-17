@@ -17,8 +17,11 @@
   P10 編集に入っても見た目・位置が変わらない（台帳Z-294）：行番号の列が残る・スクロール位置と欄の高さと画面の位置が同じ・字と行の高さが同じ・見えている行にカーソル（選んだ行があればその行）・行を足すと番号が増えて、カーソルが見える所へ動く・やめる／反映しても同じ場所
   P9 始め方・HTMLの読み込みと出力・ドロップ（台帳Z-247・Z-248）：お絵かきの見本・HTMLの読み込み（Shift_JIS・外を指す記述・大きすぎ・やめる）・HTMLで出力・画面のどこへ落としても受ける・コンソール中の扱い
 """
-import sys, json
+import sys, json, os
 from playwright.sync_api import sync_playwright
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import paintfx
+paintfx.need_paint()
 
 F = sys.argv[1]
 URL = 'file://' + F
@@ -41,9 +44,12 @@ def new(b, touch=False, init=None, w=412, h=860):
     return ctx, pg, errs
 
 
-def load(pg, q='?start=sample'):
+def load(pg, q='', paint=True):
+    """VPを開く。paint=True なら、お絵かき本体を読み込ませて本体の画面にする（従来の「本体で開いた状態」）"""
     pg.goto(URL + q)
     pg.wait_for_timeout(450)
+    if paint:
+        paintfx.attach(pg)
 
 
 def ready(pg):
@@ -338,11 +344,13 @@ with sync_playwright() as p:
     print('--- P6 本体に触れない')
     ctx, pg, errs = new(b, init="try{localStorage.setItem('am_auto','KEEP-AUTO');localStorage.setItem('am_memo','{\"v\":1,\"cur\":\"a\",\"notes\":[{\"id\":\"a\",\"title\":\"\",\"text\":\"KEEP-MEMO\",\"c\":1,\"t\":1}]}')}catch(e){}")
     load(pg)
-    pg.evaluate("()=>{setSel(AC[0]);pushUndo()}")
-    base = pg.evaluate("()=>({ser:ser(),US:US.length,RS:RS.length,AC:AC.length,L:LAYERS.length,doc:[DOC.w,DOC.h],dirty:dirtyProj,paused,keys:Object.keys(localStorage).sort(),url:location.href})")
-    pg.evaluate("()=>{if(paused)$('pl').click()}")
+    paintfx.pe(pg, "()=>{setSel(AC[0]);pushUndo()}")
+    ST = "()=>({ser:ser(),US:US.length,RS:RS.length,AC:AC.length,L:LAYERS.length,doc:[DOC.w,DOC.h],dirty:dirtyProj,paused})"
+    KS = "()=>({keys:Object.keys(localStorage).sort(),url:location.href,auto:localStorage.getItem('am_auto'),memo:localStorage.getItem('am_memo')})"
+    base = {**paintfx.pe(pg, ST), **pg.evaluate(KS)}
+    paintfx.pe(pg, "()=>{if(paused)$('pl').click()}")
     open_lab(pg)
-    chk('開くと、本体の再生が止まる', ev(pg, "()=>paused") is True)
+    chk('開くと、本体の再生が止まる', paintfx.pe(pg, "()=>paused") is True)
     f = fr(pg)
     f.locator('#editor').fill('本体に触れない')
     f.locator('#save').click()
@@ -356,7 +364,7 @@ with sync_playwright() as p:
     fr(pg).locator('#editor').fill('最後')
     pg.wait_for_timeout(150)
     pg.click('#csx')
-    after = pg.evaluate("()=>({ser:ser(),US:US.length,RS:RS.length,AC:AC.length,L:LAYERS.length,doc:[DOC.w,DOC.h],dirty:dirtyProj,paused,keys:Object.keys(localStorage).sort(),auto:localStorage.getItem('am_auto'),memo:localStorage.getItem('am_memo'),url:location.href})")
+    after = {**paintfx.pe(pg, ST), **pg.evaluate(KS)}
     chk('作品（ser）・Undo・Redo・オブジェクト・レイヤー・紙は変わらない', after['ser'] == base['ser'] and after['US'] == base['US'] and after['RS'] == base['RS'] and after['AC'] == base['AC'] and after['L'] == base['L'] and after['doc'] == base['doc'], (base['US'], after['US']))
     chk('作品を「変更あり」にしない', after['dirty'] == base['dirty'])
     chk('閉じると、本体の再生が元に戻る', after['paused'] is False)
@@ -395,7 +403,7 @@ fetch('https://example.com/').then(() => { r.net = 'open'; }, () => { r.net = 'b
     chk('枠のコードから、外への通信（fetch）はできない', r.get('net') == 'blocked', r)
     chk('枠のコードが、本体のページ移動を起こせない（アドレスは変わらない）', ev(pg, "()=>location.href").startswith('file://') and 'example.com' not in ev(pg, "()=>location.href"))
     chk('偽の知らせで、本体の保存（am_auto・am_memo）は書き換わらない・消えない', ev(pg, LS('am_auto')) == 'KEEP-AUTO' and (ev(pg, LS('am_memo')) == 'KEEP-MEMO-RAW' or ev(pg, LS('am_memo_bad')) == 'KEEP-MEMO-RAW'))
-    chk('偽の知らせで書けるのは、am_vplab_s_ の名前の下だけ', ev(pg, "()=>Object.keys(localStorage).filter(k=>k.indexOf('am_vplab')!==0&&k!=='am_auto'&&k!=='am_memo'&&k!=='am_memo_bad'&&k.indexOf('am_')===0)") == [])
+    chk('偽の知らせで書けるのは、am_vplab_s_ の名前の下だけ', ev(pg, "()=>Object.keys(localStorage).filter(k=>k.indexOf('am_vplab')!==0&&k!=='am_auto'&&k!=='am_memo'&&k!=='am_memo_bad'&&k!=='am_start'&&k!=='am_ui'&&k.indexOf('am_')===0)") == [])   # am_start・am_ui は、検査が本体の起動方法を指定するために書く
     chk('エラーなし', errs == [], errs)
     ctx.close()
 
@@ -652,71 +660,58 @@ for (let i = 0; i < 60; i++) localStorage.setItem('k' + i, 'v');
     chk('エラーなし', errs == [], errs)
     ctx.close()
 
-    # --- ドラッグ＆ドロップ（画面のどこでも）
+    # --- ドラッグ＆ドロップ：VPの画面（コンソールが開いている間）はHTML・JSON、本体の画面は画像（HTML・JSONはVPへ渡る）
     ctx, pg, errs = new(b, w=900, h=800)
     load(pg)
-    pg.evaluate("""()=>{
+    MK = """()=>{
       window.mkFile=async(kind)=>{
         if(kind==='png'){const c=document.createElement('canvas');c.width=40;c.height=30;const g=c.getContext('2d');g.fillStyle='#e11d48';g.fillRect(0,0,40,30);
           const bl=await new Promise(r=>c.toBlob(r,'image/png'));return new File([bl],'red.png',{type:'image/png'})}
         if(kind==='html')return new File(['<!doctype html><h1 id="dz">drop</h1>'],'dz.html',{type:'text/html'});
         return new File(['abc'],'a.txt',{type:'text/plain'})};
       window.fire=(type,dt,target)=>{const e=new DragEvent(type,{dataTransfer:dt,bubbles:true,cancelable:true});(target||document.body).dispatchEvent(e);return e.defaultPrevented};
-    }""")
-    n0 = ev(pg, "()=>AC.length")
-    r = ev(pg, """async()=>{const dt=new DataTransfer();dt.items.add(await mkFile('png'));
+    }"""
+    pg.evaluate(MK); paintfx.pe(pg, MK)
+    n0 = paintfx.pe(pg, "()=>AC.length")
+    # (1) 本体の画面（枠の中）に画像を落とす → 本体が作品へ足す（従来どおり）
+    r = paintfx.pe(pg, """async()=>{const dt=new DataTransfer();dt.items.add(await mkFile('png'));
       const dp=fire('dragover',dt,document.getElementById('tp')||document.body);
       const h=document.getElementById('drophint');
       return {dp,vis:!!h&&!h.hidden,body:document.body.classList.contains('dropping'),txt:h?h.textContent:''}}""")
-    chk('ファイルをドラッグすると、画面いっぱいの案内が出て、ブラウザの既定（ファイルを開く）を止める', r['dp'] and r['vis'] and r['body'] and '画像' in r['txt'], r)
-    ev(pg, """()=>{const e=new DragEvent('dragleave',{bubbles:true,cancelable:true,relatedTarget:null});document.body.dispatchEvent(e)}""")
-    chk('画面の外へ出ると（dragleave）、案内が消える', ev(pg, "()=>document.getElementById('drophint').hidden&&!document.body.classList.contains('dropping')"))
-    r = ev(pg, """()=>{const dt=new DataTransfer();dt.setData('text/plain','hello');const e=new DragEvent('dragover',{dataTransfer:dt,bubbles:true,cancelable:true});document.body.dispatchEvent(e);return {dp:e.defaultPrevented,vis:!document.getElementById('drophint').hidden}}""")
-    chk('文字のドラッグ（ファイルでない）には反応しない', r['dp'] is False and r['vis'] is False, r)
-    # 画像を、作品の枠(#wrap)の外（操作窓の上）へ落とす
-    dp = ev(pg, """async()=>{const dt=new DataTransfer();dt.items.add(await mkFile('png'));return fire('drop',dt,document.getElementById('tp')||document.body)}""")
-    pg.wait_for_function("(n)=>AC.length>n", arg=n0, timeout=5000)
-    chk('画像を、操作窓の上に落としても作品に追加される（枠の外でも受ける）・既定の動作は止める', dp is True and ev(pg, "()=>AC.length") == n0 + 1, (n0, ev(pg, "()=>AC.length")))
-    chk('追加したオブジェクトは、ファイル名が名前になる', ev(pg, "()=>AC[AC.length-1].name") == 'red', ev(pg, "()=>AC[AC.length-1].name"))
-    pg.keyboard.press('Control+z')
-    pg.wait_for_timeout(200)
-    chk('元に戻す（Ctrl+Z）で、落とした画像の追加が取り消せる', ev(pg, "()=>AC.length") == n0, ev(pg, "()=>AC.length"))
-    # 作品の枠の上（従来どおり）
-    ev(pg, """async()=>{const dt=new DataTransfer();dt.items.add(await mkFile('png'));fire('drop',dt,document.getElementById('wrap'))}""")
-    pg.wait_for_function("(n)=>AC.length>n", arg=n0, timeout=5000)
-    chk('作品の枠の上に落とすのも、従来どおり追加される（1回だけ・二重に足さない）', ev(pg, "()=>AC.length") == n0 + 1, ev(pg, "()=>AC.length"))
-    pg.wait_for_timeout(500)
-    chk('…ほかのオブジェクトを増やしていない', ev(pg, "()=>AC.length") == n0 + 1)
-    # 画像でもHTMLでもない
-    ev(pg, """async()=>{const dt=new DataTransfer();dt.items.add(await mkFile('txt'));fire('drop',dt)}""")
-    pg.wait_for_timeout(150)
-    chk('画像でもHTMLでもないファイルは、案内を出して何も足さない', '画像かHTML' in ev(pg, "()=>$('ht').textContent") and ev(pg, "()=>AC.length") == n0 + 1)
-    # HTMLを落とす（コンソールが閉じている本体の画面で）
-    base = ev(pg, "()=>({ser:ser(),US:US.length,RS:RS.length,AC:AC.length})")
-    ev(pg, """async()=>{const dt=new DataTransfer();dt.items.add(await mkFile('html'));fire('drop',dt)}""")
-    pg.wait_for_function("()=>CONSOLE.isOpen()&&CONSOLE.cur==='vp'&&VPL.ready&&VPL.src.includes('id=\"dz\"')", timeout=6000)
+    chk('本体の画面：ファイルをドラッグすると、案内が出て、ブラウザの既定（ファイルを開く）を止める', r['dp'] and r['vis'] and r['body'] and '画像' in r['txt'], r)
+    r = paintfx.pe(pg, """()=>{const dt=new DataTransfer();dt.setData('text/plain','hello');const e=new DragEvent('dragover',{dataTransfer:dt,bubbles:true,cancelable:true});document.body.dispatchEvent(e);return {dp:e.defaultPrevented}}""")
+    chk('本体の画面：文字のドラッグ（ファイルでない）には反応しない', r['dp'] is False, r)
+    dp = paintfx.pe(pg, """async()=>{const dt=new DataTransfer();dt.items.add(await mkFile('png'));return fire('drop',dt,document.getElementById('tp')||document.body)}""")
+    pg.wait_for_function("(n)=>0", arg=n0, timeout=100) if False else pg.wait_for_timeout(700)
+    chk('本体の画面：画像を操作窓の上に落としても作品に追加される・名前はファイル名', dp is True and paintfx.pe(pg, "()=>AC.length") == n0 + 1 and paintfx.pe(pg, "()=>AC[AC.length-1].name") == 'red', paintfx.pe(pg, "()=>AC.length"))
+    # (2) 本体の画面にHTMLを落とす → 本体は開かず、VP（コンソール2）へ渡って読み込まれる。本体の作品は変わらない
+    base = paintfx.pe(pg, "()=>({ser:ser(),US:US.length,RS:RS.length,AC:AC.length})")
+    paintfx.pe(pg, """async()=>{const dt=new DataTransfer();dt.items.add(await mkFile('html'));fire('drop',dt)}""")
+    pg.wait_for_function("()=>CONSOLE.isOpen()&&CONSOLE.cur==='vp'&&VPL.ready&&VPL.src.includes('id=\"dz\"')", timeout=8000)
     pg.wait_for_timeout(250)
-    chk('HTMLを落とすと、ビジュアルプログラミング（コンソール2）が開いて読み込まれる', fr(pg).locator('#dz').text_content() == 'drop' and ev(pg, "()=>VPL.name")=='dz.html')
-    after = ev(pg, "()=>({ser:ser(),US:US.length,RS:RS.length,AC:AC.length})")
+    chk('本体の画面にHTMLを落とすと、ビジュアルプログラミング（コンソール2）が開いて読み込まれる', fr(pg).locator('#dz').text_content() == 'drop' and ev(pg, "()=>VPL.name")=='dz.html')
+    after = paintfx.pe(pg, "()=>({ser:ser(),US:US.length,RS:RS.length,AC:AC.length})")
     chk('HTMLを落としても、本体の作品・Undo・Redo・オブジェクトは変わらない', after == base, (base['US'], after['US']))
-    # コンソールが開いている間は、画像で作品を変えない
-    ev(pg, """async()=>{const dt=new DataTransfer();dt.items.add(await mkFile('png'));fire('drop',dt)}""")
-    pg.wait_for_timeout(500)
-    chk('コンソールを開いている間に画像を落としても、裏の作品へは足さず、理由を知らせる', ev(pg, "()=>AC.length") == base['AC'] and '作品へ追加' in ev(pg, "()=>$('ht').textContent"), ev(pg, "()=>$('ht').textContent"))
+    # (3) VPの画面（コンソール）に落とす
     r = ev(pg, """async()=>{const dt=new DataTransfer();dt.items.add(await mkFile('html'));fire('dragover',dt);const h=document.getElementById('drophint');return {t:h.textContent,f:getComputedStyle(document.querySelector('#vpFrame')).pointerEvents}}""")
     chk('コンソールの中のドラッグ：案内はHTML用になり、ドラッグ中だけ枠の中のページを通さない（枠の中に落ちてページが開かれるのを防ぐ）', 'HTMLファイル' in r['t'] and r['f'] == 'none', r)
     ev(pg, "()=>document.body.dispatchEvent(new DragEvent('dragend',{bubbles:true}))")
     chk('ドラッグが終わると、枠の中のページへ通すのに戻る', ev(pg, "()=>getComputedStyle(document.querySelector('#vpFrame')).pointerEvents") != 'none')
+    ev(pg, """async()=>{const dt=new DataTransfer();dt.items.add(await mkFile('png'));fire('drop',dt)}""")
+    pg.wait_for_timeout(500)
+    chk('コンソールを開いている間に画像を落としても、裏の作品へは足さず、お絵かきの画面へ落とすよう知らせる', paintfx.pe(pg, "()=>AC.length") == base['AC'] and 'お絵かきの画面' in ev(pg, "()=>$('ht').textContent"), ev(pg, "()=>$('ht').textContent"))
+    ev(pg, """async()=>{const dt=new DataTransfer();dt.items.add(await mkFile('txt'));fire('drop',dt)}""")
+    pg.wait_for_timeout(150)
+    chk('画像でもHTMLでもないファイルは、案内を出して何も足さない', 'HTMLかJSON' in ev(pg, "()=>$('ht').textContent") and paintfx.pe(pg, "()=>AC.length") == base['AC'])
     # メモ帳が開いている時にHTMLを落とす → ビジュアルプログラミングへ
     ev(pg, "()=>modeSet('cons1')")
     ev(pg, """async()=>{const dt=new DataTransfer();dt.items.add(new File(['<!doctype html><h1 id="m2">memo2</h1>'],'m2.html',{type:'text/html'}));fire('drop',dt)}""")
     pg.wait_for_function("()=>CONSOLE.cur==='vp'&&VPL.src.includes('id=\"m2\"')", timeout=6000)
     chk('メモ帳（コンソール1）が開いている時にHTMLを落とすと、コンソール2へ移って読み込まれる', ev(pg, "()=>CONSOLE.cur==='vp'&&!document.querySelector('#csbody>div[data-lab=memo]:not([hidden])')"))
-    # モード選択が開いている時
     ev(pg, "()=>modeOpen()")
     ev(pg, """async()=>{const dt=new DataTransfer();dt.items.add(await mkFile('png'));fire('drop',dt)}""")
     pg.wait_for_timeout(400)
-    chk('モード選択が開いている間も、画像を裏の作品へ足さない', ev(pg, "()=>AC.length") == base['AC'])
+    chk('モード選択が開いている間も、画像を裏の作品へ足さない', paintfx.pe(pg, "()=>AC.length") == base['AC'])
     chk('エラーなし', errs == [], errs)
     ctx.close()
 

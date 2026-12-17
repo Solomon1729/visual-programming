@@ -1,5 +1,5 @@
 /* ===== VPの設定：VP自身の上限と、「⚙ 本体の設定」欄（台帳Z-308。VP側）=====
-   ・本体の設定の窓口 SETAPI は、本体の 2481-setapi.js。VPが使うのは、その list／get／set／onInit／add だけ（本体の中の名前 LIM・VD・SKIN などには、直接触れない）。
+   ・設定の窓口 SETAPI は、VPの枠（shell/common.js）にあり、読み込んだ本体の設定も並べる。VPが使うのは、その list／get／set／onInit／add だけ（本体の中の名前 LIM・VD・SKIN などには、直接触れない）。
    ・ここで足す設定＝VP自身の上限3つ（ソースの文字数・保存する1つの値・保存先の数。0＝制限なし）。置き場は VPCFG（2466-vp-lab.js。端末の `am_vplab_cfg`）。
      idは、いままでどおり `limit.vps`・`limit.vpv`・`limit.vpk`（枠の中のページの appSettings も、そのまま使える）。
    ・画面（畳んだ枠 `#vpCfg`）は、窓口の一覧をそのまま表にしたもの。 */
@@ -16,7 +16,7 @@ function vpCfgMount(host){
   const d=document.createElement('details');d.className='vphelp';d.id='vpCfg';
   const sm=document.createElement('summary');sm.textContent='⚙ 本体の設定（上限・見た目・動画の重さ）を、ここから調べる・変える';d.appendChild(sm);
   const n1=document.createElement('div');n1.className='note';
-  n1.textContent='本体の細かい設定を、ここで直接変えられます（上限・見た目・動画の重さは、背景・出力タブの「⚙ 動作」と同じ設定です。ビジュアルプログラミングの上限は、ここだけにあります）。左のビューワーで動かすページからも、appSettings で読み書きできます（変えるには、動かすたびに初回だけ許可を聞きます）。';d.appendChild(n1);
+  n1.textContent='お絵かき本体を読み込んでいる間は、本体の細かい設定も、ここで直接変えられます（上限・見た目・動画の重さは、背景・出力タブの「⚙ 動作」と同じ設定です。ビジュアルプログラミングの上限は、ここだけにあります）。左のビューワーで動かすページからも、appSettings で読み書きできます（変えるには、動かすたびに初回だけ許可を聞きます）。';d.appendChild(n1);
   const box=document.createElement('div');box.id='vpCfgList';d.appendChild(box);
   const grab=document.createElement('div');grab.className='vpgrab';grab.id='vpCfgGrab';grab.setAttribute('role','separator');grab.tabIndex=0;
   grab.setAttribute('aria-label','設定の一覧の高さ。ドラッグで変える（矢印キーでも変えられます。ダブルクリックで元の高さ）');grab.title='ドラッグで、一覧の高さを変える（ダブルクリックで元の高さ）';d.appendChild(grab);

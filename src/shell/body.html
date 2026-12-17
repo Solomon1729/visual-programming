@@ -1,0 +1,33 @@
+</style>
+</head>
+<body>
+<div id="paint">
+  <div id="paintStart" class="paintStart">
+    <b>🎨 お絵かき本体</b>
+    <p class="note">お絵かき本体（animate-painting の index.html）を選ぶと、ここで使えます。選んだものは、この端末に覚えます。本体を新しくした時は、モード一覧の「本体を読み込む・入れ替える」で選び直してください。</p>
+    <p class="note" id="paintInfo"></p>
+    <div class="row"><button id="paintPick">📂 本体の index.html を選ぶ</button><button id="paintToVp">🧩 ビジュアルプログラミングへ</button></div>
+  </div>
+</div>
+<input type="file" id="paintFile" accept=".html,.htm,text/html" hidden>
+<div id="cons" class="cons" hidden role="dialog" aria-label="コンソール">
+  <div class="cshd"><b id="cstl">🧪 コンソール</b><span class="note">ここでの操作は、作品・元に戻す・保存に入りません。モードは、画面の右の縁から中央へなぞると切り替えられます。</span><button id="csx" aria-label="コンソールを閉じて、本体へ戻る">← 本体へ戻る</button></div>
+  <div class="csbody" id="csbody"></div>
+</div>
+<div id="modes" class="modes" hidden role="dialog" aria-label="モードの選択">
+  <div class="mdbk" id="mdbk"></div>
+  <div class="mdpn">
+    <div class="mdhd"><b>モード</b><button id="mdx" aria-label="閉じる">✕</button></div>
+    <div id="mdl"></div>
+    <div class="note">モード＝画面（手元の窓）の組み合わせの切り替えです。機能がモードに属するわけではありません（ペンや色調整は、どの画面から使っても同じものです）。</div>
+  </div>
+</div>
+<div id="modeEdge" aria-hidden="true"></div>
+<div id="man" class="manpop" hidden role="dialog" aria-label="マニュアル">
+  <div class="lyhd"><b id="manTitle">📖 マニュアル</b><button id="manX" aria-label="マニュアルを閉じる">✕</button></div>
+  <div class="mantb" id="manTb"></div>
+  <div class="mancur" id="manLive" hidden></div>
+  <div id="manBody"></div>
+</div>
+<div class="pop" id="hint" hidden><span id="ht"></span><button id="hx" aria-label="閉じる">✕</button></div>
+<script>
