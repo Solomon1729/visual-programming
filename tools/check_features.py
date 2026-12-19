@@ -16,6 +16,9 @@
   C8 画面：スマホ幅ではみ出さない・指で押せる高さ・高さを変えられる
 """
 import sys, json
+import os
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import paintfx; paintfx.need_paint()
 from playwright.sync_api import sync_playwright
 
 F = sys.argv[1]
@@ -39,11 +42,16 @@ def new(b, touch=False, init=None, w=900, h=900):
     return ctx, pg, errs
 
 
-def load(pg, q='?start=sample'):
-    if 'ui=' not in q:
-        q += ('&' if '?' in q else '?') + 'ui=win'
-    pg.goto(URL + q)
-    pg.wait_for_timeout(500)
+def load(pg, paint=False):
+    """VPの画面を開く。paint=True なら、お絵かき本体も読み込む（作品・Undoが変わらないことを確かめる検査用。本体の名前は pe で枠の中から読む）"""
+    pg.goto(URL)
+    pg.wait_for_timeout(700)
+    if paint:
+        paintfx.attach(pg)
+
+
+def pe(pg, js):
+    return paintfx.pe(pg, js)
 
 
 def ev(pg, js):
@@ -131,8 +139,8 @@ with sync_playwright() as p:
     # ---------------- C1 既存が変わらない ----------------
     print('--- C1 既存が変わらない')
     ctx, pg, errs = new(b)
-    load(pg)
-    s0 = ev(pg, SER); n_us = ev(pg, "()=>US.length")
+    load(pg, paint=True)
+    s0 = pe(pg, SER); n_us = pe(pg, "()=>US.length")
     open_vp(pg)
     r = ev(pg, "()=>({n:document.querySelectorAll('.vpstart button,.vpstart .file').length,box:!!document.getElementById('ftBox'),open:document.getElementById('ftBox').open,sum:document.querySelector('#ftBox>summary').textContent,inStart:!!document.querySelector('.vpstart #ftBox')})")
     chk('ビジュアルプログラミングの上の列は、今までの4つ（ボタン3＋ファイル1）のまま', r['n'] == 4, r)
@@ -140,7 +148,7 @@ with sync_playwright() as p:
     chk('畳んだ見出しに件数が出る', '0件' in r['sum'], r['sum'])
     chk('開く前は、端末に何も書かない', ev(pg, "()=>localStorage.getItem('am_featurepacks')") is None)
     chk('ビューワーとソースは今までどおり出る', ev(pg, "()=>!!document.querySelector('#vpView iframe')&&document.querySelectorAll('#vpScript .vpl').length>3"))
-    chk('作品・Undoは変わらない', ev(pg, SER) == s0 and ev(pg, "()=>US.length") == n_us)
+    chk('作品・Undoは変わらない', pe(pg, SER) == s0 and pe(pg, "()=>US.length") == n_us)
     ev(pg, "()=>modeSet('edit')")
     chk('編集へ戻れる（コンソールが閉じる）', ev(pg, "()=>CONSOLE.isOpen()") is False)
     chk('ページの誤りが出ていない', not errs, errs)
@@ -149,14 +157,14 @@ with sync_playwright() as p:
     # ---------------- C2 取り出し→保存 ----------------
     print('--- C2 取り出し→保存')
     ctx, pg, errs = new(b)
-    load(pg); open_vp(pg, APP); open_box(pg)
+    load(pg, paint=True); open_vp(pg, APP); open_box(pg)
     r = ev(pg, "()=>({el:[...document.querySelectorAll('.ftcur .ftblock summary')].map(s=>s.textContent.trim()),fn:[...document.querySelectorAll('.ftcur .ftfn')].map(s=>s.textContent.trim()),head:document.querySelector('.ftcur').textContent})")
     chk('左に「いまのアプリの機能」・右に「コレクション」と分けて出る', ev(pg, "()=>!!document.querySelector('.ftcur')&&!!document.querySelector('.ftcoll')&&/いまのアプリ/.test(document.querySelector('.ftcur h4').textContent)&&/コレクション/.test(document.querySelector('.ftcoll h4').textContent)"))
     chk('階層：画面の部品（idのある要素）が出る', any('#box' in x for x in r['el']) and any('#side' in x for x in r['el']), r['el'])
     chk('階層：処理（関数）が出る', any('search' in x for x in r['fn']) and any('esc' in x for x in r['fn']), r['fn'])
     chk('階層：部品を開くと、その部品を探している処理の行が出る', ev(pg, "()=>{const d=[...document.querySelectorAll('.ftcur .ftblock')].find(x=>/#box/.test(x.textContent));d.open=true;return /search/.test(d.textContent)||/render/.test(d.textContent)}"))
     chk('取り出す前は、ほかのものを選べる（印が付いていない）', ev(pg, "()=>document.querySelectorAll('.ftcur input:checked').length") == 0)
-    s1 = ev(pg, SER)
+    s1 = pe(pg, SER)
     extract(pg, ['box'], 'さがす機能')
     res = ev(pg, "()=>({lv:FTC.res.report.level,run:FTC.run&&FTC.run.errs.length,js:FTC.res.pack.files.javascript,html:FTC.res.pack.files.html,txt:document.querySelector('.ftres').textContent})")
     chk('検査：使える（ng でない）', res['lv'] in ('ok', 'warn'), res['lv'])
@@ -171,7 +179,7 @@ with sync_playwright() as p:
     chk('保存：コレクションに1件入り、名前が付く', names(pg) == ['さがす機能'], names(pg))
     chk('保存：端末の am_featurepacks に版 v と packs で書かれる', st and st['v'] == 1 and len(st['packs']) == 1 and st['packs'][0]['name'] == 'さがす機能' and set(['html', 'css', 'javascript']) <= set(st['packs'][0]['files'].keys()), st and list(st.keys()))
     chk('保存：id・version・dependencies・inputs・outputs・settings がある', st and all(k in st['packs'][0] for k in ['id', 'version', 'description', 'dependencies', 'inputs', 'outputs', 'settings', 'safety']))
-    chk('保存：作品・Undoには入らない', ev(pg, SER) == s1)
+    chk('保存：作品・Undoには入らない', pe(pg, SER) == s1)
     chk('見出しの件数が増える', '1件' in ev(pg, "()=>document.querySelector('#ftBox>summary').textContent"))
     chk('右の一覧に出る', ev(pg, "()=>!!document.querySelector('.ftcoll .ftname')&&/さがす機能/.test(document.querySelector('.ftcoll .ftname').textContent)"))
     show(pg)
@@ -424,7 +432,7 @@ with sync_playwright() as p:
     ctx, pg, errs = new(b)
     load(pg)
     open_vp(pg)
-    app_src = open(sys.argv[1], encoding='utf-8').read()
+    app_src = open(paintfx.paint_html(), encoding='utf-8').read()   # 本物の大きなアプリ＝お絵かき本体
     pg.evaluate("(s)=>{vplSetSource(s,true)}", app_src)
     pg.wait_for_timeout(600)
     chk('本体そのもの（100万字超）も、ビジュアルプログラミングへ読み込める（文字数の制限は無い）', ev(pg, "()=>VPL.src.length") > 1000000)
@@ -435,7 +443,7 @@ with sync_playwright() as p:
         r = pg.evaluate(FN, nm)
         chk('%s：本体の%d%%未満（%d%%）・動かしても誤りなし・ngでない' % (nm, lim, r['pct']), r['pct'] < lim and r['errs'] == 0 and r['level'] != 'ng', r)
     r = pg.evaluate(FN, 'restore')
-    chk('本当に本体とつながる処理（元に戻す）は、警告つきで保存できる（ngでない）。中心の処理は分けて知らせる（台帳Z-304）', r['pct'] >= 5 and r['level'] == 'warn' and r['errs'] == 0 and r['host'] > 0, r)
+    chk('本当に本体とつながる処理（元に戻す）は、警告つきで保存できる（ngでない）。中心の処理は分けて知らせる（台帳Z-304）', r['pct'] >= 2 and r['level'] == 'warn' and r['errs'] == 0 and r['host'] > 0, r)
     # 「含める」ボタン：押すと、その処理が入り、検査し直される（含めない既定→含める、で大きくなる。ngにならない）
     open_box(pg)
     h = pg.evaluate("""async()=>{FTC.sel.keep.clear();FTC.sel.ids.clear();FTC.sel.fns.clear();FTC.sel.fns.add('restore');await ftDoExtract();

@@ -303,6 +303,9 @@ function vplShim(INIT){
   var rq=0,pr={};
   var ask=function(op,id,v){return new Promise(function(res){var r=++rq;pr[r]=res;send({k:'cfg',op:op,id:id,v:v,rid:r})})};
   try{Object.defineProperty(window,'appSettings',{configurable:true,value:Object.freeze({list:function(){return ask('list')},get:function(id){return ask('get',String(id))},set:function(id,v){return ask('set',String(id),v)}})})}catch(e){}
+  /* お絵かき本体との受け渡し（台帳Z-319）：appPaint.image()＝いまの絵（PNGのデータURL）、addImage(データURL,名前)＝絵を足す、project()／setProject(JSON)＝作品 */
+  var pa=function(op,a){return new Promise(function(res){var r=++rq;pr[r]=res;send({k:'paint',op:op,a:a,rid:r})})};
+  try{Object.defineProperty(window,'appPaint',{configurable:true,value:Object.freeze({image:function(){return pa('image.get',[])},addImage:function(u,n){return pa('image.add',[String(u),n?String(n):''])},project:function(){return pa('project.get',[])},setProject:function(t){return pa('project.set',[String(t)])}})})}catch(e){}
   /* 親からの指示 */
   EA.call(window,'message',function(e){if(e.source!==P)return;var d=e.data;if(!d||d.vp!==1)return;
     if(d.k==='cfgr'){var f=pr[d.rid];if(f){delete pr[d.rid];f(d.res)}return}
@@ -360,7 +363,7 @@ function vplLoadSrc(){
   VPL.src=s||VP_SAMPLE;
 }
 function vplRun(){
-  VPL.an=vplAnalyze(VPL.src);VPL.H={};VPL.ready=false;VPL.B=null;VPL.cfgOk=null;   /* 設定を変える許可は、動かし直すたびに聞き直す（台帳Z-308） */
+  VPL.an=vplAnalyze(VPL.src);VPL.H={};VPL.ready=false;VPL.B=null;VPL.cfgOk=null;VPL.paintOk=null;   /* 設定を変える・絵をやり取りする許可は、動かし直すたびに聞き直す（台帳Z-308・319） */
   const box=vplQ('#vpView');box.innerHTML='';
   const f=document.createElement('iframe');
   f.setAttribute('sandbox','allow-scripts');   /* 同じ出所にしない（本体に触れさせない） */
@@ -538,6 +541,7 @@ function vplOnMsg(e){
       else{VPL.selId=null;VPL.selLine=null;vplSync(false);vplQ('#vpInfo').textContent='この部品には id が付いていないので、ソースの行と結べません'+(str(m.tag,20)?'（'+str(m.tag,20)+'）':'')+'。'}
       break}
     case'cfg':{vplCfgReq(m);break}   /* 本体の設定の窓口（台帳Z-308）。読むのは自由、変えるのは、動かすたびに初回だけ許可を聞く */
+    case'paint':{vplPaintReq(m);break}   /* お絵かき本体との受け渡し（台帳Z-319）。最初の1回だけ許可を聞く */
     case'err':{
       const line=vplLn(m.line),msg=str(m.msg,300);
       vplMsg('実行中の誤り'+(line>=0?'（'+(line+1)+'行目）':'')+'：'+msg,1);
@@ -560,6 +564,18 @@ function vplCfgReq(m){
   if(!VPL.cfgOk){reply({ok:false,reason:'このページには、設定を変えることを許可していません'});return}
   const r=SETAPI.set(id,m.v);reply(r);
   if(r.ok&&r.before!==r.value)vplLogAdd('本体の設定「'+it.label+'」を、このページが '+r.before+' → '+r.value+' に変えた');
+}
+async function vplPaintReq(m){
+  const rid=Math.floor(+m.rid),reply=res=>vplSend({k:'cfgr',rid,res});
+  if(!(rid>0))return;
+  const L=PAINT.link,a=Array.isArray(m.a)?m.a.map(String):[];
+  const F={'image.get':()=>L.image.get(),'image.add':()=>L.image.add(a[0],a[1]),'project.get':()=>L.project.get(),'project.set':()=>L.project.set(a[0])};
+  if(!Object.prototype.hasOwnProperty.call(F,m.op)){reply({ok:false,reason:'知らない操作です'});return}
+  if(!L){reply({ok:false,reason:'お絵かき本体を読み込んでいません（モード一覧の「本体を読み込む・入れ替える」）'});return}
+  if(VPL.paintOk==null)VPL.paintOk=confirm('このページが、お絵かき本体の絵や作品を読み書きしようとしています。許可しますか？\n\n許可すると、このページを動かしている間は聞きません。');
+  if(!VPL.paintOk){reply({ok:false,reason:'このページには、絵のやり取りを許可していません'});return}
+  try{reply({ok:true,data:await F[m.op]()});if(m.op==='image.add'||m.op==='project.set')vplLogAdd('お絵かき本体へ、このページが'+(m.op==='image.add'?'絵を足した':'作品を読み込ませた'))}
+  catch(e){reply({ok:false,reason:String(e&&e.message||e).slice(0,200)})}
 }
 function vplSnapKeys(key){let n=0;try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k&&k.indexOf(VPL.LSS)===0&&k!==VPL.LSS+key)n++}}catch(_){}return n}
 addEventListener('message',vplOnMsg);

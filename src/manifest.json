@@ -1,5 +1,12 @@
 {
-  "js": [
+  "html": [
+    "shell/head.html",
+    "shell/base.css",
+    "shell/paint.css",
+    "vp.css",
+    "shell/body.html",
+    "shell/common.js",
+    "shell/paint.js",
     "js/2466-vp-lab.js",
     "js/2467v-vp-manual.js",
     "js/2474-mode-parts.js",
@@ -9,15 +16,9 @@
     "js/2478-feature-port.js",
     "js/2479-feature-store.js",
     "js/2480-feature-ui.js",
-    "js/2481-vp-settings.js"
+    "js/2481-vp-settings.js",
+    "shell/boot.js",
+    "shell/tail.html"
   ],
-  "css": [
-    "vp.css"
-  ],
-  "base": "base/index.base.html",
-  "out": {
-    "js": "dist/vp.js",
-    "css": "dist/vp.css",
-    "html": "dist/index.html"
-  }
+  "out": "dist/index.html"
 }
